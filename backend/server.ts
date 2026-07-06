@@ -9,7 +9,6 @@ io.on("connection", (socket) => {
 
   socket.on("join", () => {
     if (waitingSocket) {
-      // Pair with the waiting peer
       waitingSocket.emit("role", "offerer");
       socket.emit("role", "answerer");
       waitingSocket.emit("partner", socket.id);
