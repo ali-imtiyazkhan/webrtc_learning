@@ -1,33 +1,31 @@
-import { Server } from "socket.io";
+import { WebSocketServer } from 'ws'
+const wss = new WebSocketServer({ port: 8080 });
 
-const io = new Server(3000, { cors: { origin: "*" } });
+let senderSocket: null | any
+let receiverSocket: null | any
 
-let waitingSocket: any = null;
+wss.on("connection", (ws) => {
+  ws.on("message", (data: any) => {
+    const message = JSON.parse(data)
 
-io.on("connection", (socket) => {
-  console.log("user connected:", socket.id);
-
-  socket.on("join", () => {
-    if (waitingSocket) {
-      waitingSocket.emit("role", "offerer");
-      socket.emit("role", "answerer");
-      waitingSocket.emit("partner", socket.id);
-      socket.emit("partner", waitingSocket.id);
-      waitingSocket = null;
-    } else {
-      waitingSocket = socket;
-      socket.emit("role", "offerer");
+    switch (message.type) {
+      case "sender":
+        senderSocket = ws
+        break
+      case "receiver":
+        receiverSocket = ws
+        break
+      case "offer":
+        receiverSocket?.send(JSON.stringify({ type: "offer", offer: message.offer }))
+        break
+      case "answer":
+        senderSocket?.send(JSON.stringify({ type: "answer", answer: message.answer }))
+        break
+      case "ice-candidate": {
+        const target = message.side === "sender" ? receiverSocket : senderSocket
+        target?.send(JSON.stringify({ type: "ice-candidate", candidate: message.candidate }))
+        break
+      }
     }
-  });
-
-  socket.on("offer", (offer) => socket.broadcast.emit("offer", offer));
-  socket.on("answer", (answer) => socket.broadcast.emit("answer", answer));
-  socket.on("ice-candidate", (candidate) => socket.broadcast.emit("ice-candidate", candidate));
-
-  socket.on("disconnect", () => {
-    if (waitingSocket === socket) waitingSocket = null;
-    console.log("user disconnected:", socket.id);
-  });
+  })
 });
-
-console.log("Signaling server running on http://localhost:3000");
